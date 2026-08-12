@@ -1,0 +1,52 @@
+name: 시험과 검출 행렬
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 바깥 라이브러리를 안 쓰므로 설치 단계가 없다.
+      - name: 시험
+        run: python -m unittest discover -s tests -v
+
+      - name: 검출 행렬
+        run: |
+          python -m src.matrix --count 10000 --out reports/matrix_10k.md
+          cat reports/matrix_10k.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 돌연변이 — 겹을 하나씩 죽인다
+        run: |
+          python -m probes.mutation --count 10000 --out reports/mutation_10k.md
+          cat reports/mutation_10k.md >> "$GITHUB_STEP_SUMMARY"
+
+      # 예측표는 대조기를 쓰기 전에 박아둔 것이다. 실측이 어긋나면
+      # 설계가 바뀐 것이므로 초록불로 넘어가면 안 된다.
+      - name: 예측이 실측과 맞는가
+        run: |
+          python - <<'PY'
+          from src import matrix
+          want = {k: v["first"] for k, v in matrix.load_predictions()["predictions"].items()}
+          got = {k: matrix.first_layer(v) for k, v in matrix.isolated(10_000).items()}
+          bad = {k: (want[k], got[k]) for k in want if want[k] != got[k]}
+          if bad:
+              for k, (w, g) in bad.items():
+                  print(f"{k}: 예측 {w} · 실측 {g}")
+              raise SystemExit(f"예측과 어긋난 결함 {len(bad)}종")
+          print(f"예측 적중 {len(want)}/{len(want)}")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: reports/
