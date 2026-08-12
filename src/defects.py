@@ -1,0 +1,275 @@
+"""결함과 정상 차이를 심는다.
+
+원천 원장에서 대상 원장을 만들면서 알려진 결함을 넣는다. 무엇을 어디에
+넣었는지 전부 기록해두고, 나중에 대조기가 그중 몇 개를 찾아내는지 센다.
+
+두 가지가 설계의 전부다.
+
+**결함은 세 갈래다.** 대상에만 넣는 것(집계가 잡는다) · 대상에만 넣되 총액이
+안 변하는 것(건별만 잡는다) · **양쪽에 똑같이 넣는 것**. 셋째가 이 도구의
+존재 이유다. 두 원장이 서로 같으면 대조로는 아무것도 안 나온다. 규칙으로
+다시 계산하는 수밖에 없다.
+
+**결함 인스턴스 수는 원장 규모와 무관하게 고정이다.** 잘못된 매핑 규칙 하나는
+특정 상품에만 걸리고, 잘못 돈 배치 하나는 그날 것에만 걸린다. 건수가 원장을
+따라 늘지 않는다. 그래서 원장이 커질수록 같은 결함이 총액에서 차지하는 몫이
+작아지고, 상대 허용오차 안으로 묻힌다 — 2단계에서 잴 것이 이것이다.
+"""
+
+from __future__ import annotations
+
+import argparse
+import random
+from dataclasses import replace
+from datetime import timedelta
+from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
+
+from . import generate, interest, schema
+
+SEED = 77
+INSTANCES = 20  # 결함 유형당. 🔴 원장 규모와 무관하게 고정이다
+
+
+class Plan:
+    """무엇을 어디에 심었는지 적어두는 대장."""
+
+    def __init__(self):
+        self.rows = []
+
+    def note(self, code: str, key: str) -> None:
+        self.rows.append({"defect": code, "key": key})
+
+    def keys(self, code: str) -> set:
+        return {r["key"] for r in self.rows if r["defect"] == code}
+
+    def codes(self) -> list:
+        return sorted({r["defect"] for r in self.rows})
+
+
+# ── 갈래 A. 대상에만 넣는다 — 총건수나 총액이 바뀐다 ────────────────────
+
+def d01_missing(acc, txn, rng, plan):
+    """누락 — 계좌 행을 지운다."""
+    picked = rng.sample(range(len(acc)), INSTANCES)
+    for i in picked:
+        plan.note("D01_누락", acc[i].account_id)
+    drop = set(picked)
+    return [a for i, a in enumerate(acc) if i not in drop], txn
+
+
+def d02_duplicate(acc, txn, rng, plan):
+    """중복 — 같은 계좌를 한 번 더 넣는다."""
+    for i in rng.sample(range(len(acc)), INSTANCES):
+        plan.note("D02_중복", acc[i].account_id)
+        acc.append(replace(acc[i]))
+    return acc, txn
+
+
+def d03_truncate(acc, txn, rng, plan):
+    """절사 — 미수이자를 백 원 단위로 버린다. 한 방향이라 총액에 쌓인다."""
+    for i in rng.sample(range(len(acc)), INSTANCES):
+        plan.note("D03_절사", acc[i].account_id)
+        cut = (acc[i].accrued_interest // 100) * 100
+        acc[i] = replace(acc[i], accrued_interest=cut)
+    return acc, txn
+
+
+def d04_sign_flip(acc, txn, rng, plan):
+    """부호 반전 — 출금을 입금으로 적는다."""
+    for i in rng.sample(range(len(txn)), INSTANCES):
+        plan.note("D04_부호반전", txn[i].txn_id)
+        txn[i] = replace(txn[i], amount=-txn[i].amount)
+    return acc, txn
+
+
+# ── 갈래 B. 대상에만 넣되 총액이 안 변한다 — 건별로만 보인다 ───────────
+
+def d05_offset(acc, txn, rng, plan):
+    """상계 — 한쪽에 더한 만큼 다른 쪽에서 뺀다. 건수도 총액도 그대로다."""
+    pairs = rng.sample(range(len(acc)), INSTANCES * 2)
+    for a, b in zip(pairs[::2], pairs[1::2]):
+        amount = Decimal(rng.randrange(1_000, 500_000, 1_000))
+        plan.note("D05_상계", acc[a].account_id)
+        plan.note("D05_상계", acc[b].account_id)
+        acc[a] = replace(acc[a], balance=acc[a].balance + amount)
+        acc[b] = replace(acc[b], balance=acc[b].balance - amount)
+    return acc, txn
+
+
+def d06_swap(acc, txn, rng, plan):
+    """계좌 뒤바뀜 — 두 계좌의 잔액이 서로 바뀐다. 총액이 완전히 같다."""
+    pairs = rng.sample(range(len(acc)), INSTANCES * 2)
+    for a, b in zip(pairs[::2], pairs[1::2]):
+        plan.note("D06_뒤바뀜", acc[a].account_id)
+        plan.note("D06_뒤바뀜", acc[b].account_id)
+        acc[a], acc[b] = (
+            replace(acc[a], balance=acc[b].balance),
+            replace(acc[b], balance=acc[a].balance),
+        )
+    return acc, txn
+
+
+def d07_code_mapping(acc, txn, rng, plan):
+    """코드 매핑 오류 — 과세구분만 틀리게 붙는다. 금액이 안 변한다."""
+    wrong = {"NORMAL": "PREFERENTIAL", "PREFERENTIAL": "EXEMPT", "EXEMPT": "NORMAL"}
+    for i in rng.sample(range(len(acc)), INSTANCES):
+        plan.note("D07_코드매핑", acc[i].account_id)
+        acc[i] = replace(acc[i], tax_type=wrong[acc[i].tax_type])
+    return acc, txn
+
+
+def d08_date_offset(acc, txn, rng, plan):
+    """날짜 오프셋 — 개설일이 하루 밀린다. 잔액은 같고 이자만 달라진다."""
+    for i in rng.sample(range(len(acc)), INSTANCES):
+        plan.note("D08_날짜오프셋", acc[i].account_id)
+        acc[i] = replace(acc[i], opened_on=acc[i].opened_on + timedelta(days=1))
+    return acc, txn
+
+
+# ── 갈래 C. 🔴 양쪽에 똑같이 넣는다 — 대조로는 원리적으로 못 잡는다 ────
+
+def c09_method(acc, rng, plan):
+    """계산방식 오적용 — 상품 마스터는 단리인데 원장이 복리로 적혀 있다."""
+    flip = {"SIMPLE": "COMPOUND", "COMPOUND": "SIMPLE"}
+    for i in rng.sample(range(len(acc)), INSTANCES):
+        plan.note("C09_계산방식", acc[i].account_id)
+        method = flip[acc[i].interest_method]
+        acc[i] = replace(
+            acc[i],
+            interest_method=method,
+            accrued_interest=interest.gross_interest(
+                acc[i].principal, acc[i].rate_bp, acc[i].opened_on,
+                generate.AS_OF, method, acc[i].day_basis,
+            ),
+        )
+    return acc
+
+
+def c10_day_basis(acc, rng, plan):
+    """일수 기준 차이 — 365와 실제일수가 뒤바뀐다. 윤년에만 값이 갈린다."""
+    flip = {"ACT_365": "ACT_ACT", "ACT_ACT": "ACT_365"}
+    for i in rng.sample(range(len(acc)), INSTANCES):
+        plan.note("C10_일수기준", acc[i].account_id)
+        basis = flip[acc[i].day_basis]
+        acc[i] = replace(
+            acc[i],
+            day_basis=basis,
+            accrued_interest=interest.gross_interest(
+                acc[i].principal, acc[i].rate_bp, acc[i].opened_on,
+                generate.AS_OF, acc[i].interest_method, basis,
+            ),
+        )
+    return acc
+
+
+def c11_invariant(acc, rng, plan):
+    """잔액 불변식 위반 — 잔액이 원금과 거래 합계로 설명되지 않는다."""
+    for i in rng.sample(range(len(acc)), INSTANCES):
+        plan.note("C11_불변식", acc[i].account_id)
+        acc[i] = replace(acc[i], balance=acc[i].balance + Decimal(rng.randrange(1_000, 90_000, 1_000)))
+    return acc
+
+
+# ── 정상 차이. 차이가 나는 게 맞는 것들 ────────────────────────────────
+
+def n01_representation(acc, txn, rng, plan):
+    """표현 차이 — 원천이 버림, 대상이 반올림. 규격상 허용된 범위다."""
+    for i in rng.sample(range(len(acc)), INSTANCES):
+        plan.note("N01_표현차이", acc[i].account_id)
+        a = acc[i]
+        acc[i] = replace(
+            a,
+            accrued_interest=interest.gross_interest(
+                a.principal, a.rate_bp, a.opened_on, generate.AS_OF,
+                a.interest_method, a.day_basis, rounding="HALF_UP",
+            ),
+        )
+    return acc, txn
+
+
+def n02_code_scheme(acc, txn, rng, plan):
+    """코드 체계 변경 — 매핑표에 따라 의도적으로 바꾼 상품코드."""
+    for i in rng.sample(range(len(acc)), INSTANCES):
+        plan.note("N02_코드체계", acc[i].account_id)
+        acc[i] = replace(acc[i], product_code=acc[i].product_code.replace("DP-", "DEP"))
+    return acc, txn
+
+
+def n03_cutoff(acc, txn, rng, plan):
+    """기준시점 경계 — 기준시각 뒤에 들어온 정상 거래. 대상에만 있는 게 맞다."""
+    for n, i in enumerate(rng.sample(range(len(acc)), INSTANCES)):
+        plan.note("N03_기준시점", acc[i].account_id)
+        amount = Decimal(rng.randrange(10_000, 300_000, 1_000))
+        txn.append(
+            schema.Txn(
+                txn_id=f"TLATE{n:05d}",
+                account_id=acc[i].account_id,
+                posted_on=generate.AS_OF + timedelta(days=1),
+                amount=amount,
+                txn_type="DEPOSIT",
+            )
+        )
+        acc[i] = replace(acc[i], balance=acc[i].balance + amount)
+    return acc, txn
+
+
+TARGET_ONLY = [d01_missing, d02_duplicate, d03_truncate, d04_sign_flip,
+               d05_offset, d06_swap, d07_code_mapping, d08_date_offset]
+BOTH_SIDES = [c09_method, c10_day_basis, c11_invariant]
+NORMAL = [n01_representation, n02_code_scheme, n03_cutoff]
+
+
+def apply(accounts, txns, seed: int = SEED, only: str | None = None):
+    """원천과 대상을 함께 돌려준다. 갈래 C는 원천에도 들어간다.
+
+    ``only``에 함수 이름을 주면 그것 하나만 심는다. 결함을 하나씩 격리해서
+    돌려야 **어느 겹이 그 결함을 잡았는지** 말할 수 있다. 전부 한꺼번에
+    심으면 집계 겹이 울려도 누구 때문인지 못 가린다.
+    """
+    plan = Plan()
+    rng = random.Random(seed)
+
+    def wanted(fns):
+        return [f for f in fns if only is None or f.__name__ == only]
+
+    source_acc = [replace(a) for a in accounts]
+    for fn in wanted(BOTH_SIDES):
+        source_acc = fn(source_acc, rng, plan)
+
+    target_acc = [replace(a) for a in source_acc]
+    target_txn = [replace(t) for t in txns]
+    for fn in wanted(TARGET_ONLY + NORMAL):
+        target_acc, target_txn = fn(target_acc, target_txn, rng, plan)
+
+    return source_acc, list(txns), target_acc, target_txn, plan
+
+
+ALL_INJECTORS = TARGET_ONLY + BOTH_SIDES + NORMAL
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="결함과 정상 차이를 심는다")
+    ap.add_argument("--count", type=int, default=10_000)
+    ap.add_argument("--seed", type=int, default=SEED)
+    ap.add_argument("--out", default="data")
+    args = ap.parse_args()
+
+    accounts, txns = generate.build(args.count)
+    s_acc, s_txn, t_acc, t_txn, plan = apply(accounts, txns, args.seed)
+
+    out = Path(args.out)
+    (out / "source").mkdir(parents=True, exist_ok=True)
+    (out / "target").mkdir(parents=True, exist_ok=True)
+    schema.write(out / "source" / "accounts.csv", s_acc, schema.Account)
+    schema.write(out / "source" / "txns.csv", s_txn, schema.Txn)
+    schema.write(out / "target" / "accounts.csv", t_acc, schema.Account)
+    schema.write(out / "target" / "txns.csv", t_txn, schema.Txn)
+
+    for code in plan.codes():
+        print(f"  {code:<16} {len(plan.keys(code)):>4}건")
+    print(f"원천 {len(s_acc):,} · 대상 {len(t_acc):,} → {out}")
+
+
+if __name__ == "__main__":
+    main()

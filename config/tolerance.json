@@ -1,0 +1,13 @@
+{
+  "_note": "값 하나를 고르지 않는다. 실무 관행값을 모르고, 알아내도 조직마다 다를 값이다. 하나만 쓰면 그 숫자가 기준에 얼마나 민감한지 읽는 사람이 알 수 없다.",
+  "default": {"total_abs": "0", "total_rel": "0", "row_abs": "0"},
+  "grid": [
+    {"name": "엄격",        "total_abs": "0",    "total_rel": "0",       "row_abs": "0"},
+    {"name": "총액 1원",     "total_abs": "1",    "total_rel": "0",       "row_abs": "0"},
+    {"name": "총액 1천원",    "total_abs": "1000", "total_rel": "0",       "row_abs": "0"},
+    {"name": "상대 0.001%",  "total_abs": "0",    "total_rel": "0.00001", "row_abs": "0"},
+    {"name": "상대 0.01%",   "total_abs": "0",    "total_rel": "0.0001",  "row_abs": "0"},
+    {"name": "상대 0.1%",    "total_abs": "0",    "total_rel": "0.001",   "row_abs": "0"},
+    {"name": "건별 ±1원",    "total_abs": "0",    "total_rel": "0",       "row_abs": "1"}
+  ]
+}

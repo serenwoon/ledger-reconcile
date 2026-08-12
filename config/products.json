@@ -1,0 +1,10 @@
+{
+  "_note": "상품 마스터가 계산 규칙의 원천이다. 원장 행에도 같은 값이 들어가지만(실제 원장이 그렇게 생겼다) L4는 행을 믿지 않고 여기를 본다. 둘이 어긋나면 그게 결함이다.",
+  "products": {
+    "DP-101": {"interest_method": "SIMPLE", "day_basis": "ACT_365", "rate_bp": 350},
+    "DP-102": {"interest_method": "SIMPLE", "day_basis": "ACT_ACT", "rate_bp": 385},
+    "DP-203": {"interest_method": "COMPOUND", "day_basis": "ACT_365", "rate_bp": 310},
+    "DP-204": {"interest_method": "COMPOUND", "day_basis": "ACT_ACT", "rate_bp": 420},
+    "DP-305": {"interest_method": "SIMPLE", "day_basis": "ACT_365", "rate_bp": 275}
+  }
+}
