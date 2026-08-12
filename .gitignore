@@ -5,3 +5,6 @@ __pycache__/
 # 원장은 커밋하지 않는다. 시드가 고정이라 generate.py로 언제든 같은 것이 나온다.
 # 100만 건이면 CSV가 수백 MB다.
 data/
+
+# 차수 스냅숏은 커밋하지 않는다. rounds diff 로 다시 만든다.
+rounds/

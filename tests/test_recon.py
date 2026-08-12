@@ -32,7 +32,17 @@ class TestInjection(unittest.TestCase):
     def test_유형마다_심은_만큼_대장에_적힌다(self):
         *_, plan = build()
         self.assertEqual(len(plan.keys("D01_누락")), defects.INSTANCES)
+
+    def test_상계는_격리하면_짝을_다_채운다(self):
+        *_, plan = build(only="d05_offset")
         self.assertEqual(len(plan.keys("D05_상계")), defects.INSTANCES * 2)
+
+    def test_누락이_지운_계좌에는_상계를_못_심는다(self):
+        """결함끼리 간섭한다. 줄어드는 건 맞고, 남은 자리가 안 흔들리는 게 중요하다."""
+        *_, 혼자 = build(only="d05_offset")
+        *_, 같이 = build(only=["d01_missing", "d05_offset"])
+        self.assertLessEqual(len(같이.keys("D05_상계")), len(혼자.keys("D05_상계")))
+        self.assertTrue(같이.keys("D05_상계") <= 혼자.keys("D05_상계"))
 
     def test_격리하면_하나만_심는다(self):
         *_, plan = build(only="d07_code_mapping")
