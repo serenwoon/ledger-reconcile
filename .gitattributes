@@ -1,0 +1,7 @@
+# 래퍼는 리눅스 CI에서 셸 스크립트로 실행된다. CRLF로 체크아웃되면
+# `/usr/bin/env: 'sh\r': No such file or directory` 로 죽는다.
+# 지금 저장소에 든 blob은 LF지만, 못 박아두면 물어볼 일이 없어진다.
+gradlew text eol=lf
+
+# 배치 파일은 반대다. 윈도우에서 CRLF여야 한다.
+*.bat text eol=crlf
