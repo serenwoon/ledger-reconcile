@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src import defects, generate, recon  # noqa: E402
+from src import cli  # noqa: E402
 
 # 집계 겹이 볼 수 있는 결함만. 나머지는 총액을 안 바꾸므로 허용오차와 무관하다.
 AGGREGATE_VISIBLE = ["d01_missing", "d02_duplicate", "d03_truncate", "d04_sign_flip"]
@@ -133,6 +134,7 @@ def report(sizes: list) -> str:
 
 
 def main() -> None:
+    cli.utf8_output()
     ap = argparse.ArgumentParser(description="규모를 올려가며 잰다")
     ap.add_argument("--sizes", default="10000,50000,100000")
     ap.add_argument("--out")

@@ -108,7 +108,35 @@ public final class Main {
                         row.get("interest_method"), wanted, expected));
             }
         }
+
+        checkTotals(problems, json, "source", ledgers.sourceAccounts(), ledgers.sourceTxns());
+        checkTotals(problems, json, "target", ledgers.targetAccounts(), ledgers.targetTxns());
+
         return problems;
+    }
+
+    private static void checkTotals(
+            List<String> problems, String json, String side, List<Account> acc, List<Txn> txn) {
+        Map<String, String> want = totals(json, side);
+        Map<String, String> got = new LinkedHashMap<>();
+        got.put("잔액", sum(acc, Account::balance));
+        got.put("미수이자", sum(acc, Account::accruedInterest));
+        got.put("거래액", sum(txn, Txn::amount));
+
+        want.forEach((label, wanted) -> {
+            if (!wanted.equals(got.get(label))) {
+                problems.add("합계 어긋남: %s %s 기대 %s · 실측 %s"
+                        .formatted(side, label, wanted, got.get(label)));
+            }
+        });
+    }
+
+    private static <T> String sum(List<T> rows, java.util.function.Function<T, BigDecimal> get) {
+        BigDecimal acc = BigDecimal.ZERO;
+        for (T row : rows) {
+            acc = acc.add(get.apply(row));
+        }
+        return acc.toPlainString();
     }
 
     // ── 계약 파일에서 필요한 자리만 집는다 ──────────────────────────────
@@ -167,6 +195,27 @@ public final class Main {
             int end = json.indexOf('"', quote + 1);
             out.add(json.substring(quote + 1, end));
             i = end;
+        }
+        return out;
+    }
+
+    /**
+     * {@code "totals": { "source": {...}, "target": {...} }}.
+     *
+     * <p>안쪽 객체에 중괄호가 더 없어서 첫 {@code &#125;}까지가 그 편의 범위다.
+     */
+    private static Map<String, String> totals(String json, String side) {
+        int at = json.indexOf("\"totals\"");
+        if (at < 0) {
+            throw new IllegalStateException("계약에 totals가 없다");
+        }
+        int sideAt = json.indexOf("\"" + side + "\"", at);
+        int open = json.indexOf('{', sideAt);
+        String scope = json.substring(open, json.indexOf('}', open));
+
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String label : new String[] {"잔액", "미수이자", "거래액"}) {
+            out.put(label, field(scope, label));
         }
         return out;
     }

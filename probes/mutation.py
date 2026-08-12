@@ -20,6 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src import defects, generate, matrix, recon  # noqa: E402
+from src import cli  # noqa: E402
 
 LAYERS = ["L1", "L2", "L3", "L4"]
 
@@ -116,6 +117,7 @@ def cumulative(count: int, tol_name: str, codes: list) -> list:
 
 
 def main() -> None:
+    cli.utf8_output()
     ap = argparse.ArgumentParser(description="겹을 하나씩 죽여본다")
     ap.add_argument("--count", type=int, default=10_000)
     ap.add_argument("--tolerance", default="엄격", choices=recon.Tolerance.grid())

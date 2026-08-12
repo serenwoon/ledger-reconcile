@@ -16,6 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import interest, schema
+from . import cli
 
 AS_OF = date(2026, 6, 30)
 SEED = 20260812
@@ -86,6 +87,7 @@ def build(count: int, seed: int = SEED, as_of: date = AS_OF):
 
 
 def main() -> None:
+    cli.utf8_output()
     ap = argparse.ArgumentParser(description="합성 원장을 만든다")
     ap.add_argument("--count", type=int, default=10_000, help="계좌 수 (기본 1만)")
     ap.add_argument("--seed", type=int, default=SEED)

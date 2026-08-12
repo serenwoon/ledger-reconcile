@@ -26,6 +26,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 from . import generate, interest, schema
+from . import cli
 
 SEED = 77
 INSTANCES = 20  # 결함 유형당. 🔴 원장 규모와 무관하게 고정이다
@@ -339,6 +340,7 @@ ALL_INJECTORS = TARGET_ONLY + BOTH_SIDES + NORMAL
 
 
 def main() -> None:
+    cli.utf8_output()
     ap = argparse.ArgumentParser(description="결함과 정상 차이를 심는다")
     ap.add_argument("--count", type=int, default=10_000)
     ap.add_argument("--seed", type=int, default=SEED)

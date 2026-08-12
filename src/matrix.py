@@ -18,7 +18,7 @@ import argparse
 import json
 from pathlib import Path
 
-from . import defects, generate, recon
+from . import cli, defects, generate, recon
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 LAYER_ORDER = ["L1", "L2", "L3", "L4"]
@@ -150,6 +150,7 @@ def report(count: int, tol_name: str = "엄격") -> str:
 
 
 def main() -> None:
+    cli.utf8_output()
     ap = argparse.ArgumentParser(description="검출 행렬을 뽑는다")
     ap.add_argument("--count", type=int, default=10_000)
     ap.add_argument("--tolerance", default="엄격", choices=recon.Tolerance.grid())

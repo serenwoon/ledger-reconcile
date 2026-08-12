@@ -36,7 +36,7 @@ from dataclasses import asdict
 from decimal import Decimal
 from pathlib import Path
 
-from . import defects, generate, interest, recon, schema
+from . import cli, defects, generate, interest, recon, schema
 
 CONTRACT = Path(__file__).resolve().parent.parent / "fixtures" / "contract"
 
@@ -66,6 +66,19 @@ def _identity(f: recon.Finding) -> str:
     return f"{f.layer}|{f.key}|{f.kind}"
 
 
+def _sums(acc, txn) -> dict:
+    """집계 겹. ``build``와 ``verify``가 같은 것을 써야 한다.
+
+    한쪽에만 있으면 계약을 쓰는 셈법과 재는 셈법이 갈릴 수 있고, 갈려도
+    양쪽이 사이좋게 틀린 채로 통과한다.
+    """
+    return {
+        "잔액": str(sum(a.balance for a in acc)),
+        "미수이자": str(sum(a.accrued_interest for a in acc)),
+        "거래액": str(sum(t.amount for t in txn)),
+    }
+
+
 def build() -> dict:
     """계약 원장과 기대 결과를 만든다."""
     was = defects.INSTANCES
@@ -76,13 +89,6 @@ def build() -> dict:
         findings = recon.run(s_acc, s_txn, t_acc, t_txn, recon.Tolerance.named(TOLERANCE))
     finally:
         defects.INSTANCES = was
-
-    def sums(acc, txn):
-        return {
-            "잔액": str(sum(a.balance for a in acc)),
-            "미수이자": str(sum(a.accrued_interest for a in acc)),
-            "거래액": str(sum(t.amount for t in txn)),
-        }
 
     arithmetic = []
     for principal, rate_bp, opened, as_of, method, basis in ARITHMETIC:
@@ -104,7 +110,7 @@ def build() -> dict:
         "params": {"count": COUNT, "instances": INSTANCES, "seed": SEED,
                    "as_of": generate.AS_OF.isoformat(), "tolerance": TOLERANCE},
         "arithmetic": arithmetic,
-        "totals": {"source": sums(s_acc, s_txn), "target": sums(t_acc, t_txn)},
+        "totals": {"source": _sums(s_acc, s_txn), "target": _sums(t_acc, t_txn)},
         "injected": {code: sorted(plan.keys(code)) for code in plan.codes()},
         "findings": sorted(_identity(f) for f in findings),
     }, (s_acc, s_txn, t_acc, t_txn)
@@ -160,10 +166,19 @@ def verify(out: Path = CONTRACT) -> list:
                 f"이자 어긋남: {row['principal']}·{row['rate_bp']}bp·{row['interest_method']}"
                 f" 기대 {row['gross_interest']} · 실측 {got_i}"
             )
+
+    for side, acc, txn in (("source", s_acc, s_txn), ("target", t_acc, t_txn)):
+        got_sums = _sums(acc, txn)
+        for label, want_value in want["totals"][side].items():
+            if got_sums[label] != want_value:
+                problems.append(
+                    f"합계 어긋남: {side} {label} 기대 {want_value} · 실측 {got_sums[label]}"
+                )
     return problems
 
 
 def main() -> None:
+    cli.utf8_output()
     ap = argparse.ArgumentParser(description="계약 픽스처")
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="🔴 계약을 새로 쓴다. 양쪽 판이 다 바뀌어야 한다")

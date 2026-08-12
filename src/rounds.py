@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import defects, generate, recon
+from . import cli
 
 ROUNDS = Path("rounds")
 
@@ -143,6 +144,7 @@ def report(out: Path = ROUNDS) -> str:
 
 
 def main() -> None:
+    cli.utf8_output()
     ap = argparse.ArgumentParser(description="리허설 차수를 돌리고 견준다")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
