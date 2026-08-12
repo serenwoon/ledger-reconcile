@@ -20,6 +20,10 @@ jobs:
       - name: 시험
         run: python -m unittest discover -s tests -v
 
+      # 저장소에 판이 둘이다. 계약을 어긴 판은 나머지 한 판을 검사할 수 없다.
+      - name: 계약을 지키는가
+        run: python -m src.contract verify
+
       - name: 검출 행렬
         run: |
           python -m src.matrix --count 10000 --out reports/matrix_10k.md
