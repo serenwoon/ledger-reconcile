@@ -1,0 +1,4 @@
+tax_type,withholding_rate
+NORMAL,0.154
+PREFERENTIAL,0.095
+EXEMPT,0.000

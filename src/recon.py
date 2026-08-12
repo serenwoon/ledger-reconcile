@@ -9,7 +9,7 @@ L4는 원천을 안 본다. 대상과 상품 마스터만 본다. 그게 이 겹
 
 from __future__ import annotations
 
-import json
+import csv
 from collections import Counter
 from dataclasses import dataclass, fields
 from decimal import Decimal
@@ -39,9 +39,8 @@ class Tolerance:
     row_abs: Decimal = Decimal(0)
 
     @classmethod
-    def named(cls, name: str = "엄격", path=None):
-        doc = json.loads((path or CONFIG / "tolerance.json").read_text(encoding="utf-8"))
-        for entry in doc["grid"]:
+    def named(cls, name: str = "엄격", config=None):
+        for entry in cls._rows(config):
             if entry["name"] == name:
                 return cls(
                     Decimal(entry["total_abs"]),
@@ -51,9 +50,14 @@ class Tolerance:
         raise KeyError(name)
 
     @staticmethod
-    def grid(path=None) -> list:
-        doc = json.loads((path or CONFIG / "tolerance.json").read_text(encoding="utf-8"))
-        return [e["name"] for e in doc["grid"]]
+    def grid(config=None) -> list:
+        return [e["name"] for e in Tolerance._rows(config)]
+
+    @staticmethod
+    def _rows(config=None) -> list:
+        base = Path(config) if config else CONFIG
+        with open(base / "tolerance.csv", newline="", encoding="utf-8") as fh:
+            return list(csv.DictReader(fh))
 
     def total_ok(self, a: Decimal, b: Decimal) -> bool:
         gap = abs(a - b)

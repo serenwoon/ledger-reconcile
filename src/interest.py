@@ -1,16 +1,19 @@
 """이자 계산.
 
 업계에서 쓰는 표준 방식만 구현한다. 특정 상품의 약관을 옮겨오지 않았고,
-세율 같은 법정 수치는 ``config/tax.json``에 있다 — 코드에 박으면 바뀐 줄
-모르고 쓰게 된다.
+세율 같은 법정 수치는 ``config/``에 있다 — 코드에 박으면 바뀐 줄 모르고
+쓰게 된다.
 
 여기서 중요한 건 정확한 은행 셈법이 아니라 **원장이 주장하는 값을 믿지 않고
 독립적으로 다시 계산한다**는 구조다.
+
+설정은 CSV다. 판이 둘이고 자바 표준 라이브러리에 JSON 파서가 없어서, 애초에
+표였던 것을 표로 두기로 했다. 사연은 ``config/README.md``에 있다.
 """
 
 from __future__ import annotations
 
-import json
+import csv
 from datetime import date
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 from pathlib import Path
@@ -20,13 +23,30 @@ CONFIG = Path(__file__).resolve().parent.parent / "config"
 _MODES = {"FLOOR": ROUND_DOWN, "HALF_UP": ROUND_HALF_UP}
 
 
-def load_tax(path=None) -> dict:
-    return json.loads((path or CONFIG / "tax.json").read_text(encoding="utf-8"))
+def _rows(path: Path) -> list:
+    with open(path, newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
 
 
-def load_products(path=None) -> dict:
-    doc = json.loads((path or CONFIG / "products.json").read_text(encoding="utf-8"))
-    return doc["products"]
+def load_tax(config=None) -> dict:
+    """세율과 반올림. 파일은 둘로 갈렸지만 부르는 쪽이 보는 모양은 그대로다."""
+    base = Path(config) if config else CONFIG
+    return {
+        "withholding": {r["tax_type"]: r["withholding_rate"] for r in _rows(base / "tax.csv")},
+        "rounding": {r["what"]: r["mode"] for r in _rows(base / "rounding.csv")},
+    }
+
+
+def load_products(config=None) -> dict:
+    base = Path(config) if config else CONFIG
+    return {
+        r["product_code"]: {
+            "interest_method": r["interest_method"],
+            "day_basis": r["day_basis"],
+            "rate_bp": int(r["rate_bp"]),
+        }
+        for r in _rows(base / "products.csv")
+    }
 
 
 def _is_leap(year: int) -> bool:
