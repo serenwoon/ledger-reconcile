@@ -88,7 +88,7 @@ python -m probes.mutation --count 10000       # 겹을 하나씩 죽여본다
 python -m probes.scale --sizes 10000,50000    # 규모를 올려가며
 python -m src.rounds run --round 1            # 리허설 한 차수
 python -m src.rounds diff                     # 차수 간 견주기
-python -m unittest discover -s tests          # 시험 90개
+python -m unittest discover -s tests          # 시험 86개
 ```
 
 원장 파일은 저장소에 없습니다. 시드가 고정이라 위 명령이면 같은 것이 다시 나옵니다. 계좌 백만 건이면 CSV가 수백 MB라 넣을 물건이 아니고요.
